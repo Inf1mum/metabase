@@ -73341,17 +73341,18 @@
     },
     "/api/search" : {
       "get" : {
-        "description" : "Search for items in Metabase.\n  For the list of supported models, check [[metabase.search.config/all-models]].\n\n  `context` identifies the surface issuing the search; it selects the ranking weights and filter defaults.\n  It defaults to `api`, the value for programmatic callers.\n\n  Filters:\n  - `archived`: set to true to search archived items only, default is false\n  - `table_db_id`: search for tables, cards, and models of a certain DB\n  - `models`: only search for items of specific models. If not provided, search for all models\n  - `filter_items_in_personal_collection`: only search for items in personal collections\n  - `created_at`: search for items created at a specific timestamp\n  - `created_by`: search for items created by a specific user\n  - `last_edited_at`: search for items last edited at a specific timestamp\n  - `last_edited_by`: search for items last edited by a specific user\n  - `search_native_query`: set to true to search the content of native queries\n  - `vector_search_strategy`: for the semantic engine: `hnsw` (approximate index search),\n    `brute-force` (exact filter-first search), or `hnsw-iterative-relaxed` / `hnsw-iterative-strict`\n    (index-backed iterative scans with inline filters). Defaults to the `semantic-search-vector-strategy` setting;\n    ignored by other engines (admin only)\n  - `vector_search_ef_search`: override pgvector's `hnsw.ef_search` (1-1000) for the iterative strategies; (admin only)\n  - `vector_search_max_scan_tuples`: override pgvector's `hnsw.max_scan_tuples` for the iterative strategies; (admin only)\n  - `vector_search_explain`: set to true to record vector-scan instrumentation for this search (expensive); (admin only)\n  - `verified`: set to true to search for verified items only (requires the Content Management premium feature)\n\n  Supported item types vary by filter.",
         "operationId" : "get-api-search",
+        "summary" : "GET /api/search",
+        "description" : "Search for items in Metabase.\n  For the list of supported models, check [[metabase.search.config/all-models]].\n\n  `context` identifies the surface issuing the search; it selects the ranking weights and filter defaults.\n  It defaults to `api`, the value for programmatic callers.\n\n  Filters:\n  - `archived`: set to true to search archived items only, default is false\n  - `table_db_id`: search for tables, cards, and models of a certain DB\n  - `models`: only search for items of specific models. If not provided, search for all models\n  - `filter_items_in_personal_collection`: only search for items in personal collections\n  - `created_at`: search for items created at a specific timestamp\n  - `created_by`: search for items created by a specific user\n  - `last_edited_at`: search for items last edited at a specific timestamp\n  - `last_edited_by`: search for items last edited by a specific user\n  - `search_native_query`: set to true to search the content of native queries\n  - `vector_search_strategy`: for the semantic engine: `hnsw` (approximate index search),\n    `brute-force` (exact filter-first search), or `hnsw-iterative-relaxed` / `hnsw-iterative-strict`\n    (index-backed iterative scans with inline filters). Defaults to the `semantic-search-vector-strategy` setting;\n    ignored by other engines (admin only)\n  - `vector_search_ef_search`: override pgvector's `hnsw.ef_search` (1-1000) for the iterative strategies; (admin only)\n  - `vector_search_max_scan_tuples`: override pgvector's `hnsw.max_scan_tuples` for the iterative strategies; (admin only)\n  - `vector_search_explain`: set to true to record vector-scan instrumentation for this search (expensive); (admin only)\n  - `curated`: set to true to search verified items, official-collection content, and qualifying Library content\n  - `verified`: compatibility alias for `curated`; includes the same curation categories\n\n  Supported item types vary by filter.",
         "parameters" : [ {
           "in" : "query",
           "name" : "vector_search_ef_search",
           "required" : false,
           "schema" : {
             "anyOf" : [ {
-              "maximum" : 1000,
+              "type" : "integer",
               "minimum" : 1,
-              "type" : "integer"
+              "maximum" : 1000
             }, {
               "type" : "null"
             } ]
@@ -73374,8 +73375,8 @@
           "schema" : {
             "anyOf" : [ {
               "description" : "value must be an integer greater than zero.",
-              "minimum" : 1,
-              "type" : "integer"
+              "type" : "integer",
+              "minimum" : 1
             }, {
               "type" : "null"
             } ]
@@ -73397,12 +73398,12 @@
           "required" : false,
           "schema" : {
             "anyOf" : [ {
+              "type" : "array",
               "items" : {
                 "description" : "value must be an integer greater than zero.",
-                "minimum" : 1,
-                "type" : "integer"
-              },
-              "type" : "array"
+                "type" : "integer",
+                "minimum" : 1
+              }
             }, {
               "type" : "null"
             } ]
@@ -73448,12 +73449,12 @@
           "required" : false,
           "schema" : {
             "anyOf" : [ {
+              "type" : "array",
               "items" : {
                 "description" : "value must be an integer greater than zero.",
-                "minimum" : 1,
-                "type" : "integer"
-              },
-              "type" : "array"
+                "type" : "integer",
+                "minimum" : 1
+              }
             }, {
               "type" : "null"
             } ]
@@ -73463,9 +73464,20 @@
           "name" : "context",
           "required" : false,
           "schema" : {
-            "default" : "api",
+            "type" : "string",
             "enum" : [ "basic-actions", "browse", "command-palette", "data-picker", "dependencies", "document", "embedding-setup", "entity-picker", "library", "model-migration", "search-app", "search-bar", "type-filter", "api", "metabot" ],
-            "type" : "string"
+            "default" : "api"
+          }
+        }, {
+          "in" : "query",
+          "name" : "curated",
+          "required" : false,
+          "schema" : {
+            "anyOf" : [ {
+              "type" : "boolean"
+            }, {
+              "type" : "null"
+            } ]
           }
         }, {
           "in" : "query",
@@ -73473,8 +73485,8 @@
           "required" : false,
           "schema" : {
             "anyOf" : [ {
-              "enum" : [ "hnsw", "brute-force", "hnsw-iterative-relaxed", "hnsw-iterative-strict" ],
-              "type" : "string"
+              "type" : "string",
+              "enum" : [ "hnsw", "brute-force", "hnsw-iterative-relaxed", "hnsw-iterative-strict" ]
             }, {
               "type" : "null"
             } ]
@@ -73497,8 +73509,8 @@
           "schema" : {
             "anyOf" : [ {
               "description" : "value must be a non-blank string.",
-              "minLength" : 1,
-              "type" : "string"
+              "type" : "string",
+              "minLength" : 1
             }, {
               "type" : "null"
             } ]
@@ -73509,11 +73521,11 @@
           "required" : false,
           "schema" : {
             "anyOf" : [ {
+              "type" : "array",
               "items" : {
-                "enum" : [ "dashboard", "table", "exploration", "dataset", "segment", "collection", "measure", "transform", "document", "database", "data-app", "action", "indexed-entity", "metric", "card" ],
-                "type" : "string"
-              },
-              "type" : "array"
+                "type" : "string",
+                "enum" : [ "dashboard", "table", "exploration", "dataset", "segment", "collection", "measure", "transform", "document", "database", "data-app", "action", "indexed-entity", "metric", "card" ]
+              }
             }, {
               "type" : "null"
             } ]
@@ -73525,8 +73537,8 @@
           "schema" : {
             "anyOf" : [ {
               "description" : "value must be a non-blank string.",
-              "minLength" : 1,
-              "type" : "string"
+              "type" : "string",
+              "minLength" : 1
             }, {
               "type" : "null"
             } ]
@@ -73549,8 +73561,8 @@
           "schema" : {
             "anyOf" : [ {
               "description" : "value must be an integer greater than zero.",
-              "minimum" : 1,
-              "type" : "integer"
+              "type" : "integer",
+              "minimum" : 1
             }, {
               "type" : "null"
             } ]
@@ -73573,9 +73585,9 @@
           "required" : false,
           "schema" : {
             "anyOf" : [ {
-              "maximum" : 2147483647,
+              "type" : "integer",
               "minimum" : 1,
-              "type" : "integer"
+              "maximum" : 2147483647
             }, {
               "type" : "null"
             } ]
@@ -73586,8 +73598,8 @@
           "required" : false,
           "schema" : {
             "anyOf" : [ {
-              "enum" : [ "all", "only", "only-mine", "exclude", "exclude-others" ],
-              "type" : "string"
+              "type" : "string",
+              "enum" : [ "all", "only", "only-mine", "exclude", "exclude-others" ]
             }, {
               "type" : "null"
             } ]
@@ -73615,23 +73627,23 @@
             "description" : "Server error response"
           }
         },
-        "summary" : "GET /api/search",
         "tags" : [ "/api/search" ]
       }
     },
     "/api/search/debug" : {
       "get" : {
-        "description" : "Superuser-only. Explain why `expected_result_id` / `expected_result_type` does not appear in the results of\n  the given search query. Accepts every `GET /api/search` parameter plus the two expected-result parameters, and\n  returns `{:type ..., :details ...}` for the first stage that drops the item: `not-searchable`,\n  `missing-from-index`, `not-permitted`, `filtered`, `not-matching`, or the terminal `matched` / `ranked-out`.\n\n  - `for_user_id`: diagnose from another user's perspective (defaults to you). Permission and visibility checks run\n    as that user, so a `not-permitted` result means *they* can't see the item.\n\n  Not supported for `indexed-entity` (its id is compound).",
         "operationId" : "get-api-search-debug",
+        "summary" : "GET /api/search/debug",
+        "description" : "Superuser-only. Explain why `expected_result_id` / `expected_result_type` does not appear in the results of\n  the given search query. Accepts every `GET /api/search` parameter plus the two expected-result parameters, and\n  returns `{:type ..., :details ...}` for the first stage that drops the item: `not-searchable`,\n  `missing-from-index`, `not-permitted`, `filtered`, `not-matching`, or the terminal `matched` / `ranked-out`.\n\n  - `for_user_id`: diagnose from another user's perspective (defaults to you). Permission and visibility checks run\n    as that user, so a `not-permitted` result means *they* can't see the item.\n\n  Not supported for `indexed-entity` (its id is compound).",
         "parameters" : [ {
           "in" : "query",
           "name" : "vector_search_ef_search",
           "required" : false,
           "schema" : {
             "anyOf" : [ {
-              "maximum" : 1000,
+              "type" : "integer",
               "minimum" : 1,
-              "type" : "integer"
+              "maximum" : 1000
             }, {
               "type" : "null"
             } ]
@@ -73641,8 +73653,8 @@
           "name" : "expected_result_type",
           "required" : true,
           "schema" : {
-            "enum" : [ "dashboard", "table", "exploration", "dataset", "segment", "collection", "measure", "transform", "document", "database", "data-app", "action", "indexed-entity", "metric", "card" ],
-            "type" : "string"
+            "type" : "string",
+            "enum" : [ "dashboard", "table", "exploration", "dataset", "segment", "collection", "measure", "transform", "document", "database", "data-app", "action", "indexed-entity", "metric", "card" ]
           }
         }, {
           "in" : "query",
@@ -73662,8 +73674,8 @@
           "schema" : {
             "anyOf" : [ {
               "description" : "value must be an integer greater than zero.",
-              "minimum" : 1,
-              "type" : "integer"
+              "type" : "integer",
+              "minimum" : 1
             }, {
               "type" : "null"
             } ]
@@ -73685,12 +73697,12 @@
           "required" : false,
           "schema" : {
             "anyOf" : [ {
+              "type" : "array",
               "items" : {
                 "description" : "value must be an integer greater than zero.",
-                "minimum" : 1,
-                "type" : "integer"
-              },
-              "type" : "array"
+                "type" : "integer",
+                "minimum" : 1
+              }
             }, {
               "type" : "null"
             } ]
@@ -73736,12 +73748,12 @@
           "required" : false,
           "schema" : {
             "anyOf" : [ {
+              "type" : "array",
               "items" : {
                 "description" : "value must be an integer greater than zero.",
-                "minimum" : 1,
-                "type" : "integer"
-              },
-              "type" : "array"
+                "type" : "integer",
+                "minimum" : 1
+              }
             }, {
               "type" : "null"
             } ]
@@ -73751,9 +73763,20 @@
           "name" : "context",
           "required" : false,
           "schema" : {
-            "default" : "api",
+            "type" : "string",
             "enum" : [ "basic-actions", "browse", "command-palette", "data-picker", "dependencies", "document", "embedding-setup", "entity-picker", "library", "model-migration", "search-app", "search-bar", "type-filter", "api", "metabot" ],
-            "type" : "string"
+            "default" : "api"
+          }
+        }, {
+          "in" : "query",
+          "name" : "curated",
+          "required" : false,
+          "schema" : {
+            "anyOf" : [ {
+              "type" : "boolean"
+            }, {
+              "type" : "null"
+            } ]
           }
         }, {
           "in" : "query",
@@ -73761,8 +73784,8 @@
           "required" : false,
           "schema" : {
             "anyOf" : [ {
-              "enum" : [ "hnsw", "brute-force", "hnsw-iterative-relaxed", "hnsw-iterative-strict" ],
-              "type" : "string"
+              "type" : "string",
+              "enum" : [ "hnsw", "brute-force", "hnsw-iterative-relaxed", "hnsw-iterative-strict" ]
             }, {
               "type" : "null"
             } ]
@@ -73779,14 +73802,14 @@
             } ]
           }
         }, {
-          "description" : "value must be an integer greater than zero.",
           "in" : "query",
           "name" : "expected_result_id",
           "required" : true,
           "schema" : {
-            "minimum" : 1,
-            "type" : "integer"
-          }
+            "type" : "integer",
+            "minimum" : 1
+          },
+          "description" : "value must be an integer greater than zero."
         }, {
           "in" : "query",
           "name" : "created_at",
@@ -73794,8 +73817,8 @@
           "schema" : {
             "anyOf" : [ {
               "description" : "value must be a non-blank string.",
-              "minLength" : 1,
-              "type" : "string"
+              "type" : "string",
+              "minLength" : 1
             }, {
               "type" : "null"
             } ]
@@ -73807,8 +73830,8 @@
           "schema" : {
             "anyOf" : [ {
               "description" : "value must be an integer greater than zero.",
-              "minimum" : 1,
-              "type" : "integer"
+              "type" : "integer",
+              "minimum" : 1
             }, {
               "type" : "null"
             } ]
@@ -73819,11 +73842,11 @@
           "required" : false,
           "schema" : {
             "anyOf" : [ {
+              "type" : "array",
               "items" : {
-                "enum" : [ "dashboard", "table", "exploration", "dataset", "segment", "collection", "measure", "transform", "document", "database", "data-app", "action", "indexed-entity", "metric", "card" ],
-                "type" : "string"
-              },
-              "type" : "array"
+                "type" : "string",
+                "enum" : [ "dashboard", "table", "exploration", "dataset", "segment", "collection", "measure", "transform", "document", "database", "data-app", "action", "indexed-entity", "metric", "card" ]
+              }
             }, {
               "type" : "null"
             } ]
@@ -73835,8 +73858,8 @@
           "schema" : {
             "anyOf" : [ {
               "description" : "value must be a non-blank string.",
-              "minLength" : 1,
-              "type" : "string"
+              "type" : "string",
+              "minLength" : 1
             }, {
               "type" : "null"
             } ]
@@ -73859,8 +73882,8 @@
           "schema" : {
             "anyOf" : [ {
               "description" : "value must be an integer greater than zero.",
-              "minimum" : 1,
-              "type" : "integer"
+              "type" : "integer",
+              "minimum" : 1
             }, {
               "type" : "null"
             } ]
@@ -73883,9 +73906,9 @@
           "required" : false,
           "schema" : {
             "anyOf" : [ {
-              "maximum" : 2147483647,
+              "type" : "integer",
               "minimum" : 1,
-              "type" : "integer"
+              "maximum" : 2147483647
             }, {
               "type" : "null"
             } ]
@@ -73896,8 +73919,8 @@
           "required" : false,
           "schema" : {
             "anyOf" : [ {
-              "enum" : [ "all", "only", "only-mine", "exclude", "exclude-others" ],
-              "type" : "string"
+              "type" : "string",
+              "enum" : [ "all", "only", "only-mine", "exclude", "exclude-others" ]
             }, {
               "type" : "null"
             } ]
@@ -73925,7 +73948,6 @@
             "description" : "Server error response"
           }
         },
-        "summary" : "GET /api/search/debug",
         "tags" : [ "/api/search" ]
       }
     },

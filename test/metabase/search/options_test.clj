@@ -73,7 +73,7 @@
             db-id         (mt/id)]
         (mt/with-temp [:model/Database {other-db-id :id} {}
                        :model/Collection {collection-id :id} {}
-                       :model/Collection {other-collection-id :id} {}
+                       :model/Collection {other-collection-id :id} {:authority_level "official"}
                        :model/Card {first-id :id} {:name          search-term
                                                    :collection_id collection-id
                                                    :creator_id    creator
@@ -102,7 +102,7 @@
                                          :timestamp timestamp
                                          :object    {}}))
           (mt/with-verified! {:card [first-id]}
-            (mt/with-premium-features #{:content-verification}
+            (mt/with-premium-features #{:content-verification :official-collections}
               (search/reindex! {:async? false, :in-place? true})
               (let [cases {:archived       {:options {:archived? true}, :expected #{archived-id}}
                            :native-query   {:options  {:search-native-query true, :search-string query-term}
@@ -114,8 +114,7 @@
                            :id             {:value #{first-id}, :expected #{first-id}}
                            :last-edited-at {:value "2023-05-04", :expected #{first-id}}
                            :last-editor-id {:value #{creator}, :expected #{first-id}}
-                           :verified       {:value true, :expected #{first-id}}
-                           :curated        {:value true, :expected #{first-id}}
+                           :curated        {:value true, :expected #{first-id second-id}}
                            :display-type   {:value #{"table"}, :expected #{first-id}}}]
                 (thunk
                  {:cases          cases
@@ -146,7 +145,7 @@
                                     :database_id      other-db-id
                                     :archived         false
                                     :verified         false
-                                    :curated          false
+                                    :curated          true
                                     :display_type     "bar"
                                     :model_created_at second-date
                                     :model_updated_at second-date

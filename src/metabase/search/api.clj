@@ -224,6 +224,7 @@
    [:vector_search_max_scan_tuples       {:optional true} [:maybe [:int {:min 1 :max 2147483647}]]]
    [:vector_search_explain               {:optional true} [:maybe :boolean]]
    [:search_native_query                 {:optional true} [:maybe :boolean]]
+   [:curated                             {:optional true} [:maybe true?]]
    [:verified                            {:optional true} [:maybe true?]]
    [:calculate_available_models          {:optional true} [:maybe true?]]
    [:include_dashboard_questions         {:default false} [:maybe :boolean]]
@@ -245,6 +246,7 @@
    :table_db_id                 [:filters :database-id]
    :created_by                  [:filters :creator-id]
    :last_edited_by              [:filters :last-editor-id]
+   :verified                    [:filters :curated]
    :search_native_query         [:search-native-query]
    :calculate_available_models  [:calculate-available-models?]
    :include_dashboard_questions [:include-dashboard-questions?]
@@ -275,7 +277,7 @@
   [params]
   (search/search-context
    (reduce-kv (fn [options param value]
-                (if (http-only-params param)
+                (if (or (http-only-params param) (nil? value))
                   options
                   (let [path (http-param->context-path param)]
                     (assoc-in options path (http-param-value path value)))))
@@ -319,7 +321,8 @@
   - `vector_search_ef_search`: override pgvector's `hnsw.ef_search` (1-1000) for the iterative strategies; (admin only)
   - `vector_search_max_scan_tuples`: override pgvector's `hnsw.max_scan_tuples` for the iterative strategies; (admin only)
   - `vector_search_explain`: set to true to record vector-scan instrumentation for this search (expensive); (admin only)
-  - `verified`: set to true to search for verified items only (requires the Content Management premium feature)
+  - `curated`: set to true to search verified items, official-collection content, and qualifying Library content
+  - `verified`: compatibility alias for `curated`; includes the same curation categories
 
   Supported item types vary by filter."
   {:scope api-scope/data-app}

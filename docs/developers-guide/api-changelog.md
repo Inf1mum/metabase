@@ -12,8 +12,9 @@ summary: Breaking changes to the Metabase API, listed by release.
 - Search endpoints no longer accept `ids` or `display_type`. Requests that include either parameter return
   `400 Bad Request` with an instruction to remove it.
 
-- The `verified=true` filter on `GET /api/search` requires the Content Management premium feature. Instances with
-  only Official Collections receive `402 Payment Required`.
+- Search endpoints accept `curated=true` to include verified items, official-collection content, and qualifying
+  Library content. The legacy `verified=true` parameter is an alias for this broader filter. Content Verification
+  is no longer required to use the filter.
 
 - The `vector_search_strategy` parameter of `GET /api/search` requires an admin, as do the other `vector_search_*`
   parameters. Requests from non-admins receive `403 Forbidden`.
