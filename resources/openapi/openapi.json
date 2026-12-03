@@ -73420,7 +73420,6 @@
             "default" : false
           }
         }, {
-          "deprecated" : true,
           "in" : "query",
           "name" : "ids",
           "required" : false,
@@ -73741,7 +73740,6 @@
             "default" : false
           }
         }, {
-          "deprecated" : true,
           "in" : "query",
           "name" : "ids",
           "required" : false,
