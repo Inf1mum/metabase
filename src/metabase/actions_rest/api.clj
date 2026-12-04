@@ -267,12 +267,13 @@
                             (:id action) (assoc :action_id (:id action)))))
 
 (defn- execute-http-action!
-  "Run the HTTP `action`, archived or not, with `parameters` under the grant a data app's `request` gives, in place of
-  the read check, since only admins read HTTP actions. A user who calls more often than [[http-action-throttle]] allows
-  gets a 429 `too-many-requests` with a `Retry-After` header."
-  [request action parameters]
+  "Run the HTTP `action`, archived or not, which `request` names by `action-id`, its id or entity id, with `parameters`
+  under the grant a data app's `request` gives, in place of the read check, since only admins read HTTP actions. A
+  user who calls more often than [[http-action-throttle]] allows gets a 429 `too-many-requests` with a `Retry-After`
+  header."
+  [request action action-id parameters]
   (actions/check-enabled)
-  (let [grant     (data-apps/http-action-grant request action)
+  (let [grant     (data-apps/http-action-grant request action action-id)
         _         (api/check-404 (not (:archived action)))
         throttled (try
                     (throttle/check @http-action-throttle api/*current-user-id*)
@@ -304,12 +305,12 @@
                                                [:parameters {:optional true} [:maybe ::actions.schema/execute-parameter-values]]]]
    request]
   (let [data-app    (data-apps/request-data-app request)
-        _           (some-> data-app (data-apps/check-listed-action-live id))
+        _           (when data-app (data-apps/check-listed-action-live request data-app id))
         resolved-id (eid-translation/->id-or-404 :action id)
         ;; archived ones too, so the type decides who checks it
         action      (api/check-404 (actions/select-action :id resolved-id))]
     (if (actions/http-type? action)
-      (execute-http-action! request action (update-keys parameters name))
+      (execute-http-action! request action id (update-keys parameters name))
       (let [_                         (some-> data-app (data-apps/check-action resolved-id))
             {:keys [type] :as action} (api/read-check (when-not (:archived action) action))]
         (analytics/track-event! :snowplow/action

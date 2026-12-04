@@ -238,9 +238,9 @@
                    false))
     (throw (not-allowed))))
 
-(defn- definition
-  "The `http_action` definition that `action` runs. Throws a 400 `not-configured` for a template action, whose template
-  is unknown."
+(defn resolve-definition
+  "The effective `http_action` definition of the HTTP `action`, which both running it and a data app's schema read.
+  Throws a 400 `not-configured` for a template action, whose template is unknown."
   [action]
   (if (= :http_action (keyword (:type action)))
     (:http_action action)
@@ -380,7 +380,7 @@
   (check-enabled)
   (check-grant opts)
   (try
-    (let [{:keys [parameters request response]} (definition action)
+    (let [{:keys [parameters request response]} (resolve-definition action)
           values     (parameter-values parameters request request-parameters)
           user       (current-user)
           id         (request-id (:id user) (when (= :data-app http-grant) client-request-id))

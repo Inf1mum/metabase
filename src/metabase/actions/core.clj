@@ -54,6 +54,7 @@
  [metabase.actions.http
   check-enabled
   http-type?
+  resolve-definition
   test-http-action!]
  [metabase.actions.execution
   execute-action!
