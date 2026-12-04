@@ -1361,9 +1361,14 @@
 
   http-request
   {:team "Data Apps"
-   :api #{metabase.http-request.init}
-   :uses #{settings
+   :api #{metabase.http-request.api metabase.http-request.init}
+   :uses #{api
+           app-db
+           lib.schema
+           models
+           settings
            startup
+           users.schema
            util}}
 
   indexed-entities
