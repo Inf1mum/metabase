@@ -19,11 +19,13 @@
   config-value-error
   fill-config
   host-placeholders-ok?
+  literal-text
   path-parameter-names
   render-request
   request-template-errors
   template-names]
  [metabase.http-request.response
+  effective-response
   map-response]
  [metabase.http-request.send
   allowed-origin?
