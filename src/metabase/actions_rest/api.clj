@@ -369,8 +369,5 @@
    {:keys [action]} :- [:map {:closed true}
                         [:action ::actions.schema/http-action.draft]]
    request]
-  (api/check-superuser)
-  (when (data-apps/data-app-request? request)
-    (api/throw-403))
-  (actions/check-enabled)
+  (check-http-action-admin-request request)
   (actions/resolve-draft action))
