@@ -1364,6 +1364,7 @@
    :api #{metabase.http-request.api metabase.http-request.init}
    :uses #{api
            app-db
+           lib
            lib.schema
            models
            settings
