@@ -690,7 +690,7 @@ describe("getVisibleServerErrors", () => {
   const errors = {
     name: "An HTTP action named requestDiscount already exists.",
     "http_action.request.url":
-      "The scheme and host of the URL must be literal or come from env values.",
+      "The scheme and host of the URL must be literal or come from variables.",
     "http_action.secrets":
       "These placeholders aren't declared in secrets: {{secrets.x}}.",
   };
@@ -838,7 +838,7 @@ describe("the result cache", () => {
         getRequest({ type: "graphql", query: "mutation { issueCreate }" }),
       ),
     ).toBe(
-      "A GraphQL mutation or subscription can't cache its result. Rename anything else named so.",
+      "This query has the word mutation or subscription outside braces, so it counts as a write, which can't cache its result. If it only reads, rename the operation, variable, fragment or type with that name.",
     );
     expect(
       getCacheRefusal(

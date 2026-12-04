@@ -1,0 +1,53 @@
+[
+  {
+    "about": "an operation that writes, wherever it comes",
+    "cases": [
+      { "query": "mutation M { a }", "writes": true },
+      { "query": "# reads\n  mutation { a }", "writes": true },
+      { "query": "fragment F on Issue { id } mutation { issueCreate { ...F } }", "writes": true },
+      { "query": "query Q { a } mutation W { b }", "writes": true },
+      { "query": "subscription { s }", "writes": true },
+      { "query": "mutation", "writes": true },
+      { "query": "query Q { a },mutation { b }", "writes": true },
+      { "query": "query Q { a }\r# x\rmutation { b }", "writes": true },
+      { "query": "query Q { a(b: \"\\\"\") } mutation { b }", "writes": true },
+      { "query": "query Q { a(b: \"\"\"x \\\"\"\" y\"\"\") } mutation { b }", "writes": true }
+    ]
+  },
+  {
+    "about": "the false positive: a definition, variable or type named exactly that",
+    "cases": [
+      { "query": "query Q($mutation: Int) { a }", "writes": true }
+    ]
+  },
+  {
+    "about": "reads: the word below depth 0, in a string or a comment, or part of a longer name, or in another case",
+    "cases": [
+      { "query": "query Q { issue(note: \"mutation\") { id } }", "writes": false },
+      { "query": "{ mutationLog { id } }", "writes": false },
+      { "query": "query Q { issue(note: \"\"\"mutation\"\"\") { id } }", "writes": false },
+      { "query": "query Q { a } # mutation", "writes": false },
+      { "query": "{ a }", "writes": false },
+      { "query": "query mutationLog { a }", "writes": false },
+      { "query": "query Mutation { a }", "writes": false },
+      { "query": "query Q { a } fragment mutationFields on M { b }", "writes": false },
+      { "query": "query Q($n: String = \"mutation\") { a }", "writes": false },
+      { "query": "query Q($n: String = \"\"\"mutation\"\"\") { a }", "writes": false },
+      { "query": "query Q($n: String = \"a \\\" mutation\") { a }", "writes": false },
+      { "query": "query Q($n: String = \"\"\"a \\\"\"\" mutation\"\"\") { a }", "writes": false }
+    ]
+  },
+  {
+    "about": "a brace in a string or a comment doesn't close the operation",
+    "cases": [
+      { "query": "{ a(b: \"}\") mutation }", "writes": false },
+      { "query": "{ a # }\n mutation }", "writes": false }
+    ]
+  },
+  {
+    "about": "a query holding what a template would read: [[String!]!], }}}, {{ in a string, \\{{ in a comment and an apostrophe",
+    "cases": [
+      { "query": "query Issues($team: String!, $first: Int, $labels: [[String!]!]) {\n  # don't read \\{{ as an escape\n  issues(team: $team, first: $first, labels: $labels) {nodes {title note(default: \"{{ draft\")}}}", "writes": false }
+    ]
+  }
+]

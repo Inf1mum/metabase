@@ -37,8 +37,9 @@
 (def known-placeholder-pattern
   "What a `graphql` query can't hold: text that names a placeholder of a known namespace, as `{{params.x}}`. The query is
   sent as written, so such text would reach the service as braces. The Data Studio editor checks a query with a copy of
-  this pattern, and both are tested on the same table of cases."
-  #"\{\{\s*(?:params|user|env|secrets|request|app|action|config)\.[^{}]*\}\}")
+  this pattern, and both are tested on the same table of cases,
+  `test/metabase/http_request/known_placeholder_cases.json`."
+  (re-pattern (str "\\{\\{\\s*(?:" (str/join "|" (map name (keys namespace-names))) ")\\.[^{}]*\\}\\}")))
 
 (def ^:private graphql-write-keywords #{"mutation" "subscription"})
 
@@ -59,7 +60,8 @@
   `\"\"\"...\"\"\"`, and counts braces. Operation keywords stand only outside braces, so this finds the type of every
   operation, whatever definition comes first. A field such as `mutationLog` is inside braces and a word in a string is
   skipped, so the only false positive is a definition, variable or type named exactly `mutation` or `subscription`.
-  The Data Studio editor checks a query with a copy of this function, and both are tested on the same table of cases."
+  The Data Studio editor checks a query with a copy of this function, and both are tested on the same table of cases,
+  `test/metabase/http_request/graphql_writes_cases.json`."
   [^String query]
   (let [n (.length query)]
     (loop [i 0, depth 0, state :code]
@@ -315,7 +317,7 @@
     (when (some (fn [[ns-key start]]
                   (and (not (raw-url-namespaces ns-key)) (< start end)))
                 values)
-      (throw (invalid-parameters (tru "The scheme and host of the URL must be literal or come from env values."))))))
+      (throw (invalid-parameters (tru "The scheme and host of the URL must be literal or come from variables."))))))
 
 (defn- check-url
   "Throws unless `url` is an http or https URL with a host and no `.` or `..` path segment. The scheme and host are
@@ -338,10 +340,14 @@
 (defn- render-url [url query ctx]
   (let [{base :s values :values} (render-template (tokens url) ctx encode-for-url)
         query                    (form-string (render-entries query ctx))
-        url                      (cond
-                                   (str/blank? query)       base
-                                   (str/includes? base "?") (str base "&" query)
-                                   :else                    (str base "?" query))]
+        ;; the query goes before a fragment, which the client doesn't send
+        fragment-start           (or (str/index-of base "#") (count base))
+        before-fragment          (subs base 0 fragment-start)
+        url                      (str (cond
+                                        (str/blank? query)                  before-fragment
+                                        (str/includes? before-fragment "?") (str before-fragment "&" query)
+                                        :else                               (str before-fragment "?" query))
+                                      (subs base fragment-start))]
     (check-host-values base values)
     (check-url url)
     url))
@@ -491,7 +497,7 @@
   (let [host-part (host-tokens url)]
     (cond
       (not (every? host-token-ok? host-part))
-      (tru "The scheme and host of the URL must be literal or come from env values.")
+      (tru "The scheme and host of the URL must be literal or come from variables.")
 
       ;; the rendered URL starts with this scheme and host, and the rest of it can't change them
       (every? string? host-part)

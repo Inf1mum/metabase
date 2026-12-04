@@ -1,5 +1,6 @@
 (ns metabase.http-request.render-test
   (:require
+   [clojure.java.io :as io]
    [clojure.string :as str]
    [clojure.test :refer :all]
    [metabase.http-request.render :as render]
@@ -217,39 +218,21 @@
       (is (= {"query" graphql-query}
              (json/decode (body-string (graphql {:query graphql-query}))))))))
 
+(defn- case-table
+  "The cases in the JSON file `file-name`, next to this namespace. Data Studio's copies of these rules are tested on the
+  same files, so a case added here reaches both."
+  [file-name]
+  (json/decode+kw (slurp (io/resource (str "metabase/http_request/" file-name)))))
+
 (deftest ^:parallel graphql-query-placeholder-test
   (let [errors (fn [query]
                  (render/request-template-errors {:method "POST"
                                                   :url    "https://h/graphql"
                                                   :body   {:type "graphql" :query query}}))]
-    (testing "a query that names a placeholder of a known namespace is refused; the editor checks with the same pattern,
-              on this table"
-      (doseq [[query refused?] [["{{params.x}}"                     true]
-                                ["{{ params.x }}"                   true]
-                                ["{{user.email}}"                   true]
-                                ["{{env.base}}"                     true]
-                                ["{{secrets.token}}"                true]
-                                ["{{request.id}}"                   true]
-                                ["{{app.slug}}"                     true]
-                                ["{{action.entity_id}}"             true]
-                                ["{{config.team}}"                  true]
-                                ["{{{params.x}}}"                   true]
-                                ["\\{{params.x}}"                   true]
-                                ["[[{{params.x}}]]"                 true]
-                                ["{ a(b: \"{{params.x}}\") }"       true]
-                                ["{{params.x"                       false]
-                                ["{{x}}"                            false]
-                                ["{{params}}"                       false]
-                                ["{{Params.x}}"                     false]
-                                ["{{paramsx.y}}"                    false]
-                                ["{{foo.x}}"                        false]
-                                ["{{\"a\": 1}}"                     false]
-                                ["{params.x}"                       false]
-                                ["$params.x"                        false]
-                                ["{ a(labels: [[String!]!]) }}}"    false]
-                                [graphql-query                      false]]]
+    (testing "a query that names a placeholder of a known namespace is refused"
+      (doseq [{:keys [query matches]} (case-table "known_placeholder_cases.json")]
         (testing (pr-str query)
-          (is (= refused? (contains? (errors query) [:body :query]))))))
+          (is (= matches (contains? (errors query) [:body :query]))))))
     (testing "the message says to pass values through variables"
       (is (re-find #"variables" (get (errors "{ a(b: \"{{params.x}}\") }") [:body :query]))))
     (testing "render-request refuses it too"
@@ -257,44 +240,11 @@
              (error-code {:method "POST" :url "https://h/graphql" :body {:type "graphql" :query "{{params.x}}"}}
                          {"x" 1}))))))
 
-(def ^:private graphql-writes-cases
-  "Whether each GraphQL query writes, as [[render/graphql-writes?]] says. The Data Studio editor's copy of it is tested on
-  this table too."
-  [;; an operation that writes, wherever it comes
-   ["mutation M { a }"                                                 true]
-   ["# reads\n  mutation { a }"                                        true]
-   ["fragment F on Issue { id } mutation { issueCreate { ...F } }"     true]
-   ["query Q { a } mutation W { b }"                                   true]
-   ["subscription { s }"                                               true]
-   ["mutation"                                                         true]
-   ["query Q { a },mutation { b }"                                     true]
-   ["query Q { a }\r# x\rmutation { b }"                               true]
-   ["query Q { a(b: \"\\\"\") } mutation { b }"                        true]
-   ["query Q { a(b: \"\"\"x \\\"\"\" y\"\"\") } mutation { b }"        true]
-   ;; the false positive: a definition, variable or type named exactly that
-   ["query Q($mutation: Int) { a }"                                    true]
-   ;; reads: the word below depth 0, in a string or a comment, or part of a longer name, or in another case
-   ["query Q { issue(note: \"mutation\") { id } }"                     false]
-   ["{ mutationLog { id } }"                                           false]
-   ["query Q { issue(note: \"\"\"mutation\"\"\") { id } }"             false]
-   ["query Q { a } # mutation"                                         false]
-   ["{ a }"                                                            false]
-   ["query mutationLog { a }"                                          false]
-   ["query Mutation { a }"                                             false]
-   ["query Q { a } fragment mutationFields on M { b }"                 false]
-   ["query Q($n: String = \"mutation\") { a }"                         false]
-   ["query Q($n: String = \"\"\"mutation\"\"\") { a }"                 false]
-   ["query Q($n: String = \"a \\\" mutation\") { a }"                  false]
-   ["query Q($n: String = \"\"\"a \\\"\"\" mutation\"\"\") { a }"      false]
-   ;; a brace in a string or a comment doesn't close the operation
-   ["{ a(b: \"}\") mutation }"                                         false]
-   ["{ a # }\n mutation }"                                             false]
-   [graphql-query                                                      false]])
-
 (deftest ^:parallel graphql-writes-cases-test
-  (doseq [[query writes?] graphql-writes-cases]
-    (testing (pr-str query)
-      (is (= writes? (render/graphql-writes? query))))))
+  (doseq [{:keys [about cases]} (case-table "graphql_writes_cases.json")
+          {:keys [query writes]}  cases]
+    (testing (str about ": " (pr-str query))
+      (is (= writes (render/graphql-writes? query))))))
 
 (deftest ^:parallel query-merge-test
   (doseq [[url query expected]
@@ -305,6 +255,16 @@
            ["https://h/search"     nil                  "https://h/search"]]]
     (testing [url query]
       (is (= expected (:url (render {:method "POST" :url url :query query} {"q" "a b"})))))))
+
+(deftest ^:parallel fragment-does-not-swallow-query-test
+  (testing "the query entries go before a fragment, which the client doesn't send, so the upstream gets them"
+    (doseq [[url expected raw-query] [["https://h.example/x#frag"     "https://h.example/x?a=1#frag"     "a=1"]
+                                      ["https://h.example/x?v=2#frag" "https://h.example/x?v=2&a=1#frag" "v=2&a=1"]
+                                      ["https://h.example/x#frag?b=2" "https://h.example/x?a=1#frag?b=2" "a=1"]]]
+      (testing url
+        (let [rendered (:url (render {:method "GET" :url url :query {"a" "{{params.v}}"}} {"v" "1"}))]
+          (is (= expected rendered))
+          (is (= raw-query (.getRawQuery (URI. ^String rendered)))))))))
 
 (deftest ^:parallel list-values-test
   (let [rendered (render {:method  "POST"
@@ -484,7 +444,16 @@
         (is (= refused? (contains? (render/request-template-errors {:method "POST" :url url}) [:url])))
         (when refused?
           (is (= "invalid-parameters"
-                 (error-code {:method "POST" :url url} {"h" "h" "a" "a"}))))))))
+                 (error-code {:method "POST" :url url} {"h" "h" "a" "a"})))))))
+  (testing "a placeholder in the host is refused at save and at render, as Data Studio names the values it may hold"
+    (let [message "The scheme and host of the URL must be literal or come from variables."]
+      (is (= {[:url] message} (render/request-template-errors {:method "POST" :url "https://{{params.h}}/x"})))
+      (is (= message (try
+                       (render/render-request {:method "GET" :url "https://{{params.h}}/x"}
+                                              (assoc base-ctx :params {"h" "h"}))
+                       nil
+                       (catch ExceptionInfo e
+                         (ex-message e))))))))
 
 (defn- text-body
   "The text body that the template `content` renders to with `params`."

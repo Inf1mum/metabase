@@ -41,7 +41,7 @@
   http-request-identity-allowed-origins])
 
 (defn- no-jwt-message []
-  (tru "Sending the user''s identity requires JWT authentication, which this instance doesn''t have."))
+  (tru "Sending the user''s identity requires JWT SSO, which isn''t available on your plan."))
 
 (defenterprise-schema sign-identity :- :string
   "A JWT for the `X-Metabase-Identity` header of a request: who `user` is, bound to the request's method, URL and

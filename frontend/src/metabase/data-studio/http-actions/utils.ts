@@ -91,7 +91,8 @@ const OPTIONAL_BLOCK = /\[\[[\s\S]*?\]\]/g;
 const ESCAPED_PAIR = /(\\+)(\{\{|\}\}|\[\[|\]\])/g;
 // a private-use character, as the backend puts in place of an escaped pair, which no placeholder or block holds
 const ESCAPED_PAIR_TEXT = "\uE000";
-// the same pattern as `known-placeholder-pattern` in metabase.http-request.render, tested on the same table of cases
+// the same pattern as `known-placeholder-pattern` in metabase.http-request.render, tested on the same table of cases,
+// test/metabase/http_request/known_placeholder_cases.json
 const KNOWN_PLACEHOLDER =
   /\{\{\s*(?:params|user|env|secrets|request|app|action|config)\.[^{}]*\}\}/;
 
@@ -220,7 +221,8 @@ type GraphqlScanState = "code" | "comment" | "string" | "block";
  * Whether the GraphQL document `query` holds a write: a name `mutation` or `subscription` outside every brace. It skips
  * `#` comments and strings, `"..."` with its `\` escapes and `"""..."""`. A field such as `mutationLog` is inside braces,
  * so the only false positive is a definition, variable or type named exactly `mutation` or `subscription`. A copy of
- * `graphql-writes?` in metabase.http-request.render, tested on the same table of cases.
+ * `graphql-writes?` in metabase.http-request.render, tested on the same table of cases,
+ * test/metabase/http_request/graphql_writes_cases.json.
  */
 export function graphqlWrites(query: string): boolean {
   let index = 0;

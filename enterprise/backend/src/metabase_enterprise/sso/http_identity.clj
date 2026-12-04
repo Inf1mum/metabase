@@ -37,7 +37,7 @@
 
 (defn- shared-secret-error []
   (when (str/blank? (sso-settings/jwt-shared-secret))
-    (tru "Sending the user''s identity requires the JWT shared secret, which isn''t set.")))
+    (tru "Sending the user''s identity requires the JWT SSO secret, which isn''t set.")))
 
 (defn- check-origin
   "Throws a 400 `not-configured` unless `request-origin` is among `http-request-identity-allowed-origins`."
@@ -111,5 +111,4 @@
         (remove nil?)
         [(shared-secret-error)
          (when (empty? (http-request/http-request-identity-allowed-origins))
-           (tru "No origin is allowed to receive the user''s identity: add one to {0}."
-                "http-request-identity-allowed-origins"))]))
+           (tru "No origin is allowed to receive the user''s identity: add one to Origins that receive the identity, on the Secrets tab."))]))

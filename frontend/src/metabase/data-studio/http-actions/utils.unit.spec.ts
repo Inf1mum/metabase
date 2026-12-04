@@ -1,5 +1,10 @@
 import { createMockActionProvider } from "metabase-types/api/mocks";
 
+// the backend's tests of `graphql-writes?` and `known-placeholder-pattern` in metabase.http-request.render read the
+// same files
+import graphqlWritesCases from "../../../../../test/metabase/http_request/graphql_writes_cases.json";
+import knownPlaceholderCases from "../../../../../test/metabase/http_request/known_placeholder_cases.json";
+
 import {
   findKnownPlaceholder,
   getPlaceholderNames,
@@ -12,12 +17,6 @@ import {
   graphqlWrites,
   hasRequestPlaceholder,
 } from "./utils";
-
-// the query of `graphql-query` in metabase.http-request.render-test
-const GRAPHQL_QUERY =
-  "query Issues($team: String!, $first: Int, $labels: [[String!]!]) {\n" +
-  "  # don't read \\{{ as an escape\n" +
-  '  issues(team: $team, first: $first, labels: $labels) {nodes {title note(default: "{{ draft")}}}';
 
 describe("getUrlTemplateHost", () => {
   it.each([
@@ -122,72 +121,22 @@ describe("hasRequestPlaceholder", () => {
 });
 
 describe("graphqlWrites", () => {
-  // the table of `graphql-writes-cases` in metabase.http-request.render-test, which tests the backend's copy of it
-  it.each<[string, boolean]>([
-    // an operation that writes, wherever it comes
-    ["mutation M { a }", true],
-    ["# reads\n  mutation { a }", true],
-    ["fragment F on Issue { id } mutation { issueCreate { ...F } }", true],
-    ["query Q { a } mutation W { b }", true],
-    ["subscription { s }", true],
-    ["mutation", true],
-    ["query Q { a },mutation { b }", true],
-    ["query Q { a }\r# x\rmutation { b }", true],
-    ['query Q { a(b: "\\"") } mutation { b }', true],
-    ['query Q { a(b: """x \\""" y""") } mutation { b }', true],
-    // the false positive: a definition, variable or type named exactly that
-    ["query Q($mutation: Int) { a }", true],
-    // reads: the word below depth 0, in a string or a comment, or part of a longer name, or in another case
-    ['query Q { issue(note: "mutation") { id } }', false],
-    ["{ mutationLog { id } }", false],
-    ['query Q { issue(note: """mutation""") { id } }', false],
-    ["query Q { a } # mutation", false],
-    ["{ a }", false],
-    ["query mutationLog { a }", false],
-    ["query Mutation { a }", false],
-    ["query Q { a } fragment mutationFields on M { b }", false],
-    ['query Q($n: String = "mutation") { a }', false],
-    ['query Q($n: String = """mutation""") { a }', false],
-    ['query Q($n: String = "a \\" mutation") { a }', false],
-    ['query Q($n: String = """a \\""" mutation""") { a }', false],
-    // a brace in a string or a comment doesn't close the operation
-    ['{ a(b: "}") mutation }', false],
-    ["{ a # }\n mutation }", false],
-    [GRAPHQL_QUERY, false],
-  ])("says whether %j writes: %s", (query, writes) => {
+  it.each(
+    graphqlWritesCases.flatMap(({ cases }) =>
+      cases.map(({ query, writes }): [string, boolean] => [query, writes]),
+    ),
+  )("says whether %j writes: %s", (query, writes) => {
     expect(graphqlWrites(query)).toBe(writes);
   });
 });
 
 describe("findKnownPlaceholder", () => {
-  // the table of `graphql-query-placeholder-test` in metabase.http-request.render-test, which tests the backend's
-  // copy of the pattern
-  it.each<[string, boolean]>([
-    ["{{params.x}}", true],
-    ["{{ params.x }}", true],
-    ["{{user.email}}", true],
-    ["{{env.base}}", true],
-    ["{{secrets.token}}", true],
-    ["{{request.id}}", true],
-    ["{{app.slug}}", true],
-    ["{{action.entity_id}}", true],
-    ["{{config.team}}", true],
-    ["{{{params.x}}}", true],
-    ["\\{{params.x}}", true],
-    ["[[{{params.x}}]]", true],
-    ['{ a(b: "{{params.x}}") }', true],
-    ["{{params.x", false],
-    ["{{x}}", false],
-    ["{{params}}", false],
-    ["{{Params.x}}", false],
-    ["{{paramsx.y}}", false],
-    ["{{foo.x}}", false],
-    ['{{"a": 1}}', false],
-    ["{params.x}", false],
-    ["$params.x", false],
-    ["{ a(labels: [[String!]!]) }}}", false],
-    [GRAPHQL_QUERY, false],
-  ])("finds a known placeholder in %j: %s", (query, isFound) => {
+  it.each(
+    knownPlaceholderCases.map(({ query, matches }): [string, boolean] => [
+      query,
+      matches,
+    ]),
+  )("finds a known placeholder in %j: %s", (query, isFound) => {
     expect(findKnownPlaceholder(query) !== undefined).toBe(isFound);
   });
 

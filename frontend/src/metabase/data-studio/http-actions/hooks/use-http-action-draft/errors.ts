@@ -157,7 +157,7 @@ export function getCacheRefusal(request: HttpRequestDraft): string | undefined {
   const isGraphqlWrite =
     request.bodyType === "graphql" && graphqlWrites(request.graphqlQuery);
   return isGraphqlWrite
-    ? t`A GraphQL mutation or subscription can't cache its result. Rename anything else named so.`
+    ? t`This query has the word mutation or subscription outside braces, so it counts as a write, which can't cache its result. If it only reads, rename the operation, variable, fragment or type with that name.`
     : undefined;
 }
 

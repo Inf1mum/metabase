@@ -84,6 +84,9 @@
 
         :id
         (assoc (github) :id "GitHub")))
+    (testing "a slot named twice is named as Data Studio names it"
+      (is (= "Each variable slot needs its own name: github_api_url."
+             (:env (actions.http/provider-errors (update (github) :env conj (first (:env (github)))))))))
     (testing "a config entry can't be a list"
       (is (contains? (actions.http/provider-errors
                       (assoc-in (github) [:templates 0 :config 0]

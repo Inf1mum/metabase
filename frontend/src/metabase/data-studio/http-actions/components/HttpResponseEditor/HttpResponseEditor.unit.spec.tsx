@@ -173,7 +173,7 @@ describe("HttpResponseEditor cache", () => {
     expect(getCacheInput()).toBeDisabled();
     expect(
       within(getCacheRegion()).getByText(
-        "A GraphQL mutation or subscription can't cache its result. Rename anything else named so.",
+        "This query has the word mutation or subscription outside braces, so it counts as a write, which can't cache its result. If it only reads, rename the operation, variable, fragment or type with that name.",
       ),
     ).toBeInTheDocument();
   });
