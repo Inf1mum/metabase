@@ -27,6 +27,10 @@ import type {
 } from "metabase-types/api";
 
 import type { HttpActionArchiveChange } from "../../components/HttpActionArchiveModal";
+import {
+  HttpActionCacheClearButton,
+  useHttpActionCacheOffConfirmation,
+} from "../../components/HttpActionCache";
 import { HttpActionErrorList } from "../../components/HttpActionErrorList";
 import {
   HttpActionTestPanel,
@@ -135,6 +139,12 @@ export function HttpRequestActionPage({
     [testDefinition],
   );
   const { lastRun } = testState;
+  const isSavedActionCaching =
+    action?.http_action.response?.cache !== undefined;
+  const isTurningCacheOff =
+    isSavedActionCaching &&
+    draft.response.cacheTtlSeconds === undefined &&
+    apps.length > 0;
 
   const actionId = action?.id;
   const tabs = action === undefined ? NEW_ACTION_TABS : SAVED_ACTION_TABS;
@@ -213,6 +223,12 @@ export function HttpRequestActionPage({
     }
   };
 
+  const { save, cacheOffModal } = useHttpActionCacheOffConfirmation({
+    isTurningCacheOff,
+    apps,
+    onSave: handleSave,
+  });
+
   const handleCancel = () => {
     if (action === undefined) {
       navigate(Urls.dataStudioHttpActions());
@@ -274,7 +290,7 @@ export function HttpRequestActionPage({
                 isDirty={isDirty || action === undefined}
                 isSaving={isCreating || isUpdating}
                 alwaysVisible={action === undefined}
-                onSave={handleSave}
+                onSave={save}
                 onCancel={handleCancel}
               />
             )
@@ -319,7 +335,7 @@ export function HttpRequestActionPage({
           .with("response", () => (
             <HttpResponseEditor
               response={draft.response}
-              isGraphqlBody={draft.request.bodyType === "graphql"}
+              request={draft.request}
               testRun={lastRun?.run}
               isTestRunStale={
                 lastRun !== undefined &&
@@ -327,6 +343,15 @@ export function HttpRequestActionPage({
               }
               errors={errors}
               readOnly={readOnly}
+              cacheActions={
+                action !== undefined &&
+                isSavedActionCaching && (
+                  <HttpActionCacheClearButton
+                    actionId={action.id}
+                    invalidatedAt={action.cache_invalidated_at}
+                  />
+                )
+              }
               onChange={(response) =>
                 setDraft((current) => ({ ...current, response }))
               }
@@ -341,6 +366,7 @@ export function HttpRequestActionPage({
                 testDefinition?.response?.failure_when,
               )}
               blocker={testBlocker}
+              isCaching={testDefinition?.response?.cache !== undefined}
               state={testState}
               onStateChange={setTestState}
             />
@@ -349,6 +375,7 @@ export function HttpRequestActionPage({
           .exhaustive()}
       </PageContainer>
       {archiveModal}
+      {cacheOffModal}
       <LeaveRouteConfirmModal
         isEnabled={isDirty}
         isLocationAllowed={isLocationAllowed}

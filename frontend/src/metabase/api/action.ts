@@ -10,6 +10,7 @@ import type {
   ExecuteUnsavedActionRequest,
   GetActionRequest,
   HttpAction,
+  InvalidateHttpActionCacheResponse,
   ListActionsRequest,
   ListHttpActionsRequest,
   ParametersForActionExecution,
@@ -35,6 +36,7 @@ import {
   provideHttpActionListTags,
   provideHttpActionTags,
 } from "./tags";
+import { handleQueryFulfilled } from "./utils/lifecycle";
 
 const HTTP_ACTION_TYPES = ["http_action", "http_action_provider"] as const;
 
@@ -191,6 +193,24 @@ export const actionApi = Api.injectEndpoints({
         body,
       }),
     }),
+    // runtime state, not an edit, so the action's definition and lists stay as they are
+    invalidateHttpActionCache: builder.mutation<
+      InvalidateHttpActionCacheResponse,
+      { id: WritebackActionId }
+    >({
+      query: ({ id }) => ({
+        method: "POST",
+        url: `/api/action/${id}/cache/invalidate`,
+      }),
+      onQueryStarted: ({ id }, { dispatch, queryFulfilled }) =>
+        handleQueryFulfilled(queryFulfilled, ({ cache_invalidated_at }) =>
+          dispatch(
+            actionApi.util.updateQueryData("getHttpAction", { id }, (draft) => {
+              draft.cache_invalidated_at = cache_invalidated_at;
+            }),
+          ),
+        ),
+    }),
     // a query, though it's a POST: it reads only the built-in templates, so its answer is the same for the same body
     resolveHttpAction: builder.query<
       ResolvedHttpAction,
@@ -315,6 +335,7 @@ export const {
   useGetHttpActionQuery,
   useCreateHttpActionMutation,
   useUpdateHttpActionMutation,
+  useInvalidateHttpActionCacheMutation,
   useTestActionMutation,
   useResolveHttpActionQuery,
   useCreateActionPublicLinkMutation,

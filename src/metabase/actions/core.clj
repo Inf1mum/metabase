@@ -56,6 +56,7 @@
  [metabase.actions.hierarchy
   derive!]
  [metabase.actions.http
+  cache-ttl-seconds
   check-enabled
   http-type?
   resolve-definition

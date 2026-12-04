@@ -371,3 +371,21 @@
    request]
   (check-http-action-admin-request request)
   (actions/resolve-draft action))
+
+(api.macros/defendpoint :post "/:id/cache/invalidate" :- [:map {:closed true}
+                                                          [:cache_invalidated_at ms/TemporalInstant]]
+  "Clear the result cache of the HTTP action with `id`, its id or entity id, on every node, and answer the time from
+  which results count: one stored before it isn't served again. An action that doesn't cache has nothing to clear.
+  Superusers only, also where remote sync keeps HTTP actions read-only, since the time is runtime state that no
+  export holds. A data app never calls it."
+  [{:keys [id]} :- [:map {:closed true}
+                    [:id [:or ::actions.schema/id ms/NanoIdString]]]
+   _query-params
+   _body
+   request]
+  (api/check-superuser)
+  (when (data-apps/data-app-request? request)
+    (api/throw-403))
+  (actions/check-enabled)
+  {:cache_invalidated_at (api/check-404 (actions.models/invalidate-http-action-cache!
+                                         (eid-translation/->id-or-404 :action id)))})

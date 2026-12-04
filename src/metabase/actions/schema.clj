@@ -180,7 +180,8 @@
 (mr/def ::http-action-provider
   "The definition of an action of type `http_action_provider`: the template it uses, as `provider/template`, the values
   of the template's config, the secret and env value each of the template's slots reads when it isn't the one the slot
-  names, how it narrows the template's parameters, and its timeout and identity overrides."
+  names, how it narrows the template's parameters, its timeout and identity overrides, and how it narrows the
+  template's cache: `false` to keep no result, or a TTL that lowers the template's."
   [:map {:closed true}
    [:template      [:re {:error/message "must be provider/template"} #"^[A-Za-z0-9_-]+/[A-Za-z0-9_-]+(?![\s\S])"]]
    [:config        {:optional true} [:map-of ::http-action.key [:or :string number? :boolean]]]
@@ -188,7 +189,8 @@
    [:env           {:optional true} [:map-of ::http-action.key ::http-request.schema/name]]
    [:parameters    {:optional true} [:map-of ::http-action.key ::http-action-provider.parameter]]
    [:timeout_ms    {:optional true} [:int {:min 1 :max 30000}]]
-   [:sign_identity {:optional true} :boolean]])
+   [:sign_identity {:optional true} :boolean]
+   [:cache         {:optional true} [:or [:= false] ::http-request.schema/cache]]])
 
 (mr/def ::http-action.status
   "Whether an HTTP action can run on this instance, and why not: `ok`; `needs-setup` when a secret or env value it uses
@@ -353,6 +355,7 @@
                                 [[:database_id        {:optional true} [:maybe ::lib.schema.id/database]]
                                  [:created_at         {:optional true} (ms/InstanceOfClass java.time.temporal.Temporal)]
                                  [:updated_at         {:optional true} (ms/InstanceOfClass java.time.temporal.Temporal)]
+                                 [:cache_invalidated_at {:optional true} [:maybe (ms/InstanceOfClass java.time.temporal.Temporal)]]
                                  [:public_uuid        {:optional true} [:maybe ms/UUIDString]]
                                  [:public_uuid_prefix {:optional true} [:maybe :string]]
                                  [:made_public_by_id  {:optional true} [:maybe ::lib.schema.id/user]]
