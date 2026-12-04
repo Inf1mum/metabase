@@ -601,14 +601,11 @@
         action))))
 
 (defn- enrich-http-actions
-  "`actions` with the parameters of each `http_action` computed from its definition; a template action has none until
-  its template is resolved."
+  "`actions` with the parameters of each HTTP action computed from the definition it resolves to."
   [actions]
   (for [action actions]
-    (case (keyword (:type action))
-      :http_action          (assoc action :parameters (actions.http/computed-parameters (:http_action action)))
-      :http_action_provider (assoc action :parameters [])
-      action)))
+    (cond-> action
+      (actions.http/http-type? action) (assoc :parameters (actions.http/action-parameters action)))))
 
 (mu/defn adhoc-action :- ::actions.schema/action.for-insert
   "The ad-hoc `action`, built without saving it: an implicit one with its parameters derived from its Table, and a query
@@ -845,15 +842,16 @@
 (defn- check-action-creates
   "Throw unless every one of `rows`, new Actions with the model `cards` and `collections` they read, satisfies these rules:
 
-  - an HTTP action passes [[actions.http/validate!]], and no other HTTP action has its name, ignoring case
+  - an HTTP action passes [[actions.http/validate!]], which keeps an unknown template only when `writer` imports, and
+    no other HTTP action has its name, ignoring case
   - another type of action has no HTTP definition
   - an implicit Action of a model has a model Card that can hold implicit Actions
   - it fits the Collection it is in
   - an Action in a data app Collection is one a data app may hold"
-  [rows cards collections]
+  [rows cards collections writer]
   (let [{http-actions true other-actions false} (group-by actions.http/http-type? rows)]
     (run! check-no-http-definition other-actions)
-    (run! actions.http/validate! http-actions)
+    (run! #(actions.http/validate! % (= :import writer)) http-actions)
     (check-http-action-names http-actions))
   (doseq [{model-id :model_id, :as row} rows
           :let                          [collection (collection-of collections row)]]
@@ -880,7 +878,7 @@
   (let [cards       (placements-of batch)
         rows        (mapv #(cond-> % (:model_id %) (set-model-collection (get cards (:model_id %)))) batch)
         collections (collections-of rows)]
-    (check-action-creates rows cards collections)
+    (check-action-creates rows cards collections writer)
     (insert-actions! rows writer)))
 
 (mu/defn create-actions! :- [:sequential (ms/InstanceOf :model/Action)]
@@ -1012,15 +1010,15 @@
 (defn- check-http-updates
   "Throw unless every one of `contexts`, updates of stored Actions, keeps an HTTP action one and another type of action
   not one, gives another type of action no HTTP definition, and leaves an HTTP action that passes
-  [[actions.http/validate!]] when it changes a column that reads, with a name no other HTTP action has, ignoring case,
-  when it sets the name or type. An archive or a restore changes none of those columns, so it succeeds for a stored
-  definition that a later rule refuses."
-  [contexts]
+  [[actions.http/validate!]] when it changes a column that reads, an unknown template kept only when `writer` imports,
+  with a name no other HTTP action has, ignoring case, when it sets the name or type. An archive or a restore changes
+  none of those columns, so it succeeds for a stored definition that a later rule refuses."
+  [contexts writer]
   (run! check-http-type-unchanged contexts)
   (let [{http-contexts true other-contexts false} (group-by (comp actions.http/http-type? :action) contexts)
         changing (fn [columns] (filter #(some (partial contains? (:changes %)) columns) http-contexts))]
     (run! (comp check-no-http-definition :changes) other-contexts)
-    (run! (comp actions.http/validate! :action) (changing actions.http/checked-columns))
+    (run! #(actions.http/validate! (:action %) (= :import writer)) (changing actions.http/checked-columns))
     (check-http-action-names (mapv :action (changing [:name :type])))))
 
 (defn- check-action-updates
@@ -1034,7 +1032,7 @@
   - the model of an Action does not change, unless `opts` has a `:writer`"
   [contexts opts]
   (when-not (= :cascade (:writer opts))
-    (check-http-updates contexts)
+    (check-http-updates contexts (:writer opts))
     (let [cards       (placements-of (map :action (filter :placement? contexts)))
           query-ids   (into [] (comp (filter #(and (implicit? (:action %)) (contains? (:changes %) :type)))
                                      (keep :model-id)

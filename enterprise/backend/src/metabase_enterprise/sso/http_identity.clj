@@ -35,6 +35,10 @@
 (defn- not-configured [message]
   (ex-info message {:status-code 400 :error-code "not-configured"}))
 
+(defn- shared-secret-error []
+  (when (str/blank? (sso-settings/jwt-shared-secret))
+    (tru "Sending the user''s identity requires the JWT shared secret, which isn''t set.")))
+
 (defn- check-origin
   "Throws a 400 `not-configured` unless `request-origin` is among `http-request-identity-allowed-origins`."
   [request-origin]
@@ -88,13 +92,24 @@
   400 `not-configured` when the shared secret isn't set or the URL's origin isn't allowed to receive identity."
   :feature :sso-jwt
   [{:keys [user url] :as identity-request} :- ::http-request.schema/identity-request]
-  (let [secret         (sso-settings/jwt-shared-secret)
-        request-origin (http-request/origin url)]
-    (when (str/blank? secret)
-      (throw (not-configured (tru "Sending the user''s identity requires the JWT shared secret, which isn''t set."))))
+  (let [request-origin (http-request/origin url)]
+    (when-let [error (shared-secret-error)]
+      (throw (not-configured error)))
     (check-origin request-origin)
     ;; string keys throughout, and the request's claims last, so an attribute setting named like one of them (`aud`)
     ;; is replaced rather than sent twice
     (jwt/sign (merge (user-claims user) (request-claims identity-request request-origin (buddy-util/now)))
-              secret
+              (sso-settings/jwt-shared-secret)
               {:alg :hs256})))
+
+(defenterprise-schema identity-setup-errors :- [:sequential :string]
+  "What keeps this instance from signing a user's identity for any request: no JWT shared secret, or no origin allowed
+  to receive identity."
+  :feature :sso-jwt
+  []
+  (into []
+        (remove nil?)
+        [(shared-secret-error)
+         (when (empty? (http-request/http-request-identity-allowed-origins))
+           (tru "No origin is allowed to receive the user''s identity: add one to {0}."
+                "http-request-identity-allowed-origins"))]))

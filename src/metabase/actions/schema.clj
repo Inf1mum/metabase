@@ -190,6 +190,72 @@
    [:timeout_ms    {:optional true} [:int {:min 1 :max 30000}]]
    [:sign_identity {:optional true} :boolean]])
 
+(mr/def ::http-action.status
+  "Whether an HTTP action can run on this instance, and why not: `ok`; `needs-setup` when a secret or env value it uses
+  isn't set, or it sends the user's identity and the instance can't sign it; `broken` when its template is unknown or
+  doesn't resolve to a valid definition."
+  [:map {:closed true}
+   [:status  [:enum {:decode/normalize keyword} :ok :needs-setup :broken]]
+   [:reasons [:sequential :string]]])
+
+(mr/def ::provider.id
+  "The id of a provider or of one of its templates, which an action of type `http_action_provider` names as
+  `provider/template`."
+  [:re {:error/message "must start with a lowercase letter and hold only lowercase letters, digits and underscores"}
+   #"^[a-z][a-z0-9_]*(?![\s\S])"])
+
+(mr/def ::provider.secret-slot
+  "A secret slot of a provider: the name of the secret it reads unless an action binds it to another, its label and
+  description, and the origins it may be sent to, which the editor fills in when an admin creates the secret."
+  [:map {:closed true}
+   [:slot          ::http-request.schema/name]
+   [:name          ms/NonBlankString]
+   [:description   ms/NonBlankString]
+   [:allowed_hosts ::http-request.schema/allowed-hosts]])
+
+(mr/def ::provider.env-slot
+  "An env slot of a provider: the name of the env value it reads unless an action binds it to another, its label and
+  description, and the root URL it reads when the instance hasn't set that value."
+  [:map {:closed true}
+   [:slot        ::http-request.schema/name]
+   [:name        ms/NonBlankString]
+   [:description ms/NonBlankString]
+   [:default     {:optional true} ::http-request.schema/root-url]])
+
+(mr/def ::provider.config
+  "An entry of the config of a template: a typed parameter, labelled by its `name`, whose value an action that uses the
+  template fixes."
+  [:and
+   ::http-action.parameter
+   [:map [:name ms/NonBlankString]]])
+
+(mr/def ::provider.template
+  "A template of a provider: what an action of type `http_action_provider` that names it sends. Its request and
+  response are those of an `http_action`, its `{{secrets.*}}` and `{{env.*}}` placeholders name its provider's slots,
+  and its `{{config.*}}` placeholders its config entries. The timeout and identity of its request are its own keys,
+  which an action may override."
+  [:map {:closed true}
+   [:id            ::provider.id]
+   [:name          ms/NonBlankString]
+   [:description   ms/NonBlankString]
+   [:config        {:optional true} [:sequential ::provider.config]]
+   [:parameters    {:optional true} [:sequential ::http-action.parameter]]
+   [:request       (reduce mut/dissoc ::http-request.schema/request-template [:timeout_ms :sign_identity])]
+   [:response      ::http-request.schema/response]
+   [:timeout_ms    {:optional true} [:int {:min 1 :max 30000}]]
+   [:sign_identity {:optional true} :boolean]])
+
+(mr/def ::provider
+  "A provider of the templates that actions of type `http_action_provider` use, which Metabase ships: a service, the
+  secret and env slots its templates read, and the templates."
+  [:map {:closed true}
+   [:id        ::provider.id]
+   [:name      ms/NonBlankString]
+   [:icon      ms/NonBlankString]
+   [:secrets   {:optional true} [:sequential ::provider.secret-slot]]
+   [:env       {:optional true} [:sequential ::provider.env-slot]]
+   [:templates [:sequential {:min 1} ::provider.template]]])
+
 (mr/def ::implicit-action.kind
   [:enum
    {:decode/normalize keyword
@@ -266,7 +332,8 @@
                                          [:creator {:optional true} [:maybe ::users.schema/user]]
                                          [:collection {:optional true} [:maybe :metabase.collections.schema/collection-or-root]]
                                          [:model {:optional true} [:maybe :metabase.queries.schema/card]]
-                                         [:can_write {:optional true} :boolean]]
+                                         [:can_write {:optional true} :boolean]
+                                         [:status {:optional true} ::http-action.status]]
                                 :update [[:id {:optional true} ::id]]
                                 :insert nil)
                               [[:name                   required-for-insert :string]

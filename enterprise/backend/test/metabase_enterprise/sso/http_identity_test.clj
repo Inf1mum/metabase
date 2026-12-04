@@ -152,3 +152,18 @@
       (mt/with-premium-features #{}
         (is (=? {:status-code 400 :error-code "not-configured"}
                 (sign-error (identity-request))))))))
+
+(deftest identity-setup-errors-test
+  (testing "with the shared secret and an origin allowed to receive identity, nothing is missing"
+    (with-identity-setup! ["https://crm.acme.com"]
+      (is (= [] (http-request/identity-setup-errors)))
+      (testing "without the shared secret, what signing refuses with"
+        (mt/with-temporary-setting-values [jwt-shared-secret nil]
+          (is (= [(:message (sign-error (identity-request :url "https://crm.acme.com/x")))]
+                 (http-request/identity-setup-errors)))))
+      (testing "without the sso-jwt feature"
+        (mt/with-premium-features #{}
+          (is (=? [#".*JWT authentication.*"] (http-request/identity-setup-errors)))))))
+  (testing "without an origin allowed to receive identity"
+    (with-identity-setup! []
+      (is (=? [#".*origin.*"] (http-request/identity-setup-errors))))))

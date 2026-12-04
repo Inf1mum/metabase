@@ -59,7 +59,9 @@
   check-enabled
   http-type?
   resolve-definition
-  test-http-action!]
+  status
+  test-http-action!
+  with-statuses]
  [metabase.actions.execution
   execute-action!
   execute-dashcard!
