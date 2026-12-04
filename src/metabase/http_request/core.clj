@@ -27,9 +27,11 @@
   template-names]
  [metabase.http-request.response
   effective-response
-  map-response]
+  map-response
+  max-retry-after-seconds]
  [metabase.http-request.send
   allowed-origin?
+  check-secret-origins!
   origin
   origin-string
   request-headers

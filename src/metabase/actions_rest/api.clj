@@ -17,10 +17,10 @@
    [metabase.models.interface :as mi]
    [metabase.permissions.core :as perms]
    [metabase.public-sharing.validation :as public-sharing.validation]
+   [metabase.util.api-error :as api-error]
    [metabase.util.i18n :refer [tru]]
    [metabase.util.malli.schema :as ms]
    [metabase.util.throttle :as u.throttle]
-   [throttle.core :as throttle]
    [toucan2.core :as t2])
   (:import
    (clojure.lang ExceptionInfo)))
@@ -28,10 +28,10 @@
 (set! *warn-on-reflection* true)
 
 (defn new-http-action-throttle
-  "A throttle of at most 60 calls of HTTP actions per user in any minute, as each can hold a request thread for up to
-  its timeout."
+  "A throttle of at most 120 calls of HTTP actions per user in any minute, those answered from a stored entry included,
+  as each reads the app DB and the others can hold a request thread for up to their timeout."
   []
-  (throttle/make-throttler :user-id :attempts-threshold 60 :attempt-ttl-ms 60000))
+  (u.throttle/make-per-key-throttler :user-id :attempts-threshold 120 :attempt-ttl-ms 60000))
 
 (def ^:private http-action-throttle
   (system/mutable-component-handle ::http-action-throttle new-http-action-throttle))
@@ -276,17 +276,29 @@
                                    :type   (keyword (:type action))}
                             (:id action) (assoc :action_id (:id action)))))
 
+(defn- retry-after-response
+  "The error response to `e`, an error of an HTTP action's call that says when to retry, with that as its `Retry-After`
+  header, as the API's error handling would answer `e` otherwise."
+  [^ExceptionInfo e]
+  (let [{:keys [status-code retry-after] :as data} (ex-data e)]
+    {:status  status-code
+     :headers {"Retry-After" (str retry-after)}
+     :body    (merge {:message (ex-message e)} (api-error/response-data data))}))
+
 (defn- execute-http-action!
   "Run the HTTP `action`, archived or not, which `request` names by `action-id`, its id or entity id, with `parameters`
-  under the grant a data app's `request` gives, in place of the read check, since only admins read HTTP actions. A
-  user who calls more often than [[http-action-throttle]] allows gets a 429 `too-many-requests` with a `Retry-After`
-  header."
-  [request action action-id parameters]
+  and the body's `fresh` and `read` under the grant a data app's `request` gives, in place of the read check, since
+  only admins read HTTP actions. A result of an action that caches answers `X-Metabase-Result-Age`,
+  `X-Metabase-Result-TTL` and `Cache-Status`. A user who calls more often than [[http-action-throttle]] allows gets a
+  429 `too-many-requests` with a `Retry-After` header, and the call goes no further. An error of the call that says
+  when to retry, `:retry-after`, gets the header too: a refusal of the user's upstream budget or of the action's hold,
+  an upstream 429, or an upstream 503 that sent `Retry-After`."
+  [request action action-id parameters {:keys [fresh read]}]
   (actions/check-enabled)
   (let [grant     (data-apps/http-action-grant request action action-id)
         _         (api/check-404 (not (:archived action)))
         throttled (try
-                    (throttle/check @http-action-throttle api/*current-user-id*)
+                    (u.throttle/check-per-key @http-action-throttle api/*current-user-id*)
                     nil
                     (catch ExceptionInfo e
                       e))]
@@ -294,10 +306,20 @@
       (u.throttle/throttle-response throttled {:message (ex-message throttled) :error-code "too-many-requests"})
       (let [client-request-id (get-in request [:headers "x-metabase-request-id"])]
         (track-http-action-executed! action (:http-grant grant))
-        ;; a Ring response, as the result's fields come from the upstream: returned as they are, `status`, `body` and
-        ;; `headers` fields would make the response
-        {:status 200
-         :body   (actions/execute-action! action parameters (assoc grant :client-request-id client-request-id))}))))
+        (try
+          ;; a Ring response, as the result's fields come from the upstream: returned as they are, `status`, `body` and
+          ;; `headers` fields would make the response
+          (let [result  (actions/execute-action! action parameters (assoc grant
+                                                                          :client-request-id client-request-id
+                                                                          :fresh?            fresh
+                                                                          :read?             read))
+                headers (actions/cache-headers result)]
+            (cond-> {:status 200 :body result}
+              headers (assoc :headers headers)))
+          (catch ExceptionInfo e
+            (if (:retry-after (ex-data e))
+              (retry-after-response e)
+              (throw e))))))))
 
 ;; TODO (Cam 2025-11-25) please add a response schema to this API endpoint, it makes it easier for our customers to
 ;; use our API + we will need it when we make auto-TypeScript-signature generation happen
@@ -306,13 +328,17 @@
 (api.macros/defendpoint :post "/:id/execute"
   "Execute the Action.
 
-   `parameters` should be the mapped dashboard parameters with values."
+   `parameters` should be the mapped dashboard parameters with values. An HTTP action also takes `fresh`, which skips
+   its stored result and stores a new one when a superuser calls, and `read`, a read hook's call, refused with a 400
+   `not-cacheable` when the action doesn't cache; other actions ignore both."
   {:scope api-scope/data-app}
   [{:keys [id]} :- [:map {:closed true}
                     [:id [:or ::actions.schema/id ms/NanoIdString]]]
    _query-params
-   {:keys [parameters], :as _body} :- [:maybe [:map {:closed true}
-                                               [:parameters {:optional true} [:maybe ::actions.schema/execute-parameter-values]]]]
+   {:keys [parameters], :as body} :- [:maybe [:map {:closed true}
+                                              [:parameters {:optional true} [:maybe ::actions.schema/execute-parameter-values]]
+                                              [:fresh      {:optional true} [:maybe :boolean]]
+                                              [:read       {:optional true} [:maybe :boolean]]]]
    request]
   (let [data-app    (data-apps/request-data-app request)
         _           (when data-app (data-apps/check-listed-action-live request data-app id))
@@ -320,7 +346,7 @@
         ;; archived ones too, so the type decides who checks it
         action      (api/check-404 (actions/select-action :id resolved-id))]
     (if (actions/http-type? action)
-      (execute-http-action! request action id (update-keys parameters name))
+      (execute-http-action! request action id (update-keys parameters name) body)
       (let [_                         (some-> data-app (data-apps/check-action resolved-id))
             {:keys [type] :as action} (api/read-check (when-not (:archived action) action))]
         (analytics/track-event! :snowplow/action

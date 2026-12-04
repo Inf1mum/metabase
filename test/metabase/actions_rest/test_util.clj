@@ -3,6 +3,8 @@
    [clojure.java.io :as io]
    [metabase.actions-rest.api :as actions-rest.api]
    [metabase.actions.core :as actions]
+   [metabase.actions.http :as actions.http]
+   [metabase.actions.http-cache :as http-cache]
    [metabase.global-system.mutable-component :as mc]
    [metabase.http-request.test-util :as http-request.tu]
    [metabase.serialization.core :as serialization]
@@ -15,9 +17,13 @@
 (set! *warn-on-reflection* true)
 
 (defn do-with-fresh-http-action-throttle!
-  "Call `thunk` with a new throttle on calls of HTTP actions, so the calls of earlier tests in the JVM don't count."
+  "Call `thunk` with new throttles on calls of HTTP actions, per call and of the upstream budget, no action held back
+  and no result stored, so the calls of earlier tests in the JVM don't count."
   [thunk]
-  (mc/binding (actions-rest.api/http-action-throttle-handle) (actions-rest.api/new-http-action-throttle) thunk))
+  (with-redefs [actions.http/upstream-budget (#'actions.http/new-upstream-budget)
+                actions.http/upstream-holds  (#'actions.http/new-upstream-holds)
+                http-cache/store             (#'http-cache/new-store {:max-bytes @#'http-cache/budget-bytes})]
+    (mc/binding (actions-rest.api/http-action-throttle-handle) (actions-rest.api/new-http-action-throttle) thunk)))
 
 (defn request-discount
   "An HTTP action modelled on the test backend's `actions/request_discount.yaml`, with a hidden parameter, and a name no
