@@ -14,7 +14,8 @@ summary: Breaking changes to the Metabase API, listed by release.
 
 - Search endpoints accept `curated=true` to include verified items, official-collection content, and qualifying
   Library content. The legacy `verified=true` parameter is an alias for this broader filter. Content Verification
-  is no longer required to use the filter.
+  is no longer required to use the filter. Deprecated in-place search retains its curation approximation, which
+  does not check Library ancestry for card-like models.
 
 - The `vector_search_strategy` parameter of `GET /api/search` requires an admin, as do the other `vector_search_*`
   parameters. Requests from non-admins receive `403 Forbidden`.
