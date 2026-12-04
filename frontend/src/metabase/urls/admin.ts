@@ -158,6 +158,9 @@ export function generalSettings() {
 
 export const authenticationSettings = () => "/admin/settings/authentication";
 
+export const jwtAuthenticationSettings = () =>
+  `${authenticationSettings()}/jwt`;
+
 export const updatesSettings = () => "/admin/settings/updates";
 
 export function domainsSettings() {
