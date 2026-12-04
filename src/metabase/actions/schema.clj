@@ -428,6 +428,13 @@
          [:type ::type]]
         http-action-entries))
 
+(mr/def ::http-action.resolved
+  "What an HTTP action of type `http_action_provider` resolves to: the `http_action` definition, and the default of each
+  env value it relies on that its provider gives, by the env name."
+  [:map {:closed true}
+   [:http_action  ::http-action]
+   [:env_defaults [:map-of :string :string]]])
+
 (mr/def ::http-action.test-run
   "What a test run of an HTTP action shows: the request as sent and, when one arrived, the raw response, and either the
   `result` fields or, when the request failed once rendered, the `error`."

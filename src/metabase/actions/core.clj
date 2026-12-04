@@ -59,6 +59,7 @@
   check-enabled
   http-type?
   resolve-definition
+  resolve-draft
   status
   test-http-action!
   with-statuses]

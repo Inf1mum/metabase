@@ -6,6 +6,7 @@
    [metabase.actions.core :as actions]
    [metabase.actions.http :as actions.http]
    [metabase.actions.models :as actions.models]
+   [metabase.actions.provider-test-util :as provider-tu]
    [metabase.actions.providers :as providers]
    [metabase.data-apps.core :as data-apps]
    [metabase.events.test-util :as events.tu]
@@ -19,6 +20,8 @@
    (java.nio.charset StandardCharsets)))
 
 (set! *warn-on-reflection* true)
+
+(use-fixtures :once provider-tu/do-with-fixture-providers)
 
 (use-fixtures :each (fn [thunk]
                       (mt/with-premium-features #{:data-apps}
