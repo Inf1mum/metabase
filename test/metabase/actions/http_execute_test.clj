@@ -24,6 +24,8 @@
    [toucan2.core :as t2])
   (:import
    (clojure.lang ExceptionInfo)
+   (java.io IOException)
+   (java.net InetAddress ServerSocket)
    (java.util Date)))
 
 (set! *warn-on-reflection* true)
@@ -102,6 +104,31 @@
                "source"       "metabase"
                "requested_by" {"id" (mt/user->id :rasta) "email" "rasta@metabase.com"}}
               (json/decode (:body sent))))))))
+
+(defn- hold-next-loopback-ports!
+  "Server sockets that never answer, on 127.0.0.1 alone, at the `n` ports after the one the OS handed out last, as an
+  IDE or another tool holds some there. macOS hands out ports in turn, and gives a server bound to every address one
+  of these too."
+  [n]
+  (let [last-port (with-open [probe (ServerSocket. 0)] (.getLocalPort probe))
+        loopback  (InetAddress/getByName "127.0.0.1")]
+    (into []
+          (keep #(try
+                   (ServerSocket. (int %) 50 loopback)
+                   (catch IOException _ nil)))
+          (range (inc last-port) (min 65536 (+ last-port 1 n))))))
+
+(deftest upstream-owns-its-port-test
+  (testing "the upstream gets the request though other processes listen on 127.0.0.1 at the ports the OS hands out next"
+    (let [held (hold-next-loopback-ports! 20)]
+      (try
+        (do-with-http-action!
+         (request-discount) approved
+         (fn [action requests]
+           (is (= approved-result (execute! :rasta action {"deal_id" 5 "discount_pct" 10} app-grant)))
+           (is (= 1 (count @requests)))))
+        (finally
+          (run! #(.close ^ServerSocket %) held))))))
 
 (deftest identity-header-test
   (testing "an action that signs the user's identity sends it, signed for the rendered request"
@@ -343,7 +370,7 @@
        (let [since (mt/latest-query-execution-id)]
          (mt/with-temp-env-var-value! [mb-http-request-allowed-networks "external-only"]
            (thrown #(execute! :rasta action {"deal_id" 5 "discount_pct" 10} app-grant)))
-         (is (=? [{:action_id (:id action) :error #".*localhost.*"}]
+         (is (=? [{:action_id (:id action) :error #".*127\.0\.0\.1.*"}]
                  (mt/action-executions since)))))
      (testing "the values are recorded once PII retention is on"
        (mt/with-premium-features #{:data-apps :audit-app}
@@ -389,6 +416,10 @@
                    {:keys [body headers]} (call! :rasta 429 other)]
                (is (=? {:error-code "too-many-requests" :message string?} body))
                (is (re-matches #"\d+" (get headers "Retry-After")))
+               (testing "its message names the limit, and says to wait as long as Retry-After does"
+                 (is (= (str "You made more than 120 calls of HTTP actions in a minute. Try again in "
+                             (get headers "Retry-After") " seconds.")
+                        (:message body))))
                (is (empty? (mt/action-executions since)))))
            (is (= 2 (count @requests)))
            (testing "per user: another user isn't refused"
@@ -411,6 +442,10 @@
              (is (=? {:error-code "too-many-requests" :message string?} body))
              (is (not (contains? body :upstream-status)))
              (is (re-matches #"\d+" (get headers "Retry-After")))
+             (testing "its message names the limit, and says to wait as long as Retry-After does"
+               (is (= (str "You made more than 60 calls in a minute that reach the services HTTP actions call. "
+                           "Try again in " (get headers "Retry-After") " seconds.")
+                      (:message body))))
              (is (empty? (mt/action-executions since)))))
          (is (= 2 (count @requests)))
          (testing "per user: another user isn't refused"
@@ -623,8 +658,8 @@
        (testing "a host the network policy refuses: a viewer gets a message that names nothing"
          (let [error (thrown #(execute! :rasta action {"deal_id" 5 "discount_pct" 10} app-grant))]
            (is (=? {:status-code 400 :error-code "host-not-allowed"} error))
-           (is (not (str/includes? (:message error) "localhost")))))
+           (is (not (str/includes? (:message error) "127.0.0.1")))))
        (testing "an admin gets the host"
-         (is (=? {:status-code 400 :error-code "host-not-allowed" :message #".*localhost.*"}
+         (is (=? {:status-code 400 :error-code "host-not-allowed" :message #".*127\.0\.0\.1.*"}
                  (thrown #(execute! :crowberto action {"deal_id" 5 "discount_pct" 10} app-grant))))))
      (is (empty? @requests)))))

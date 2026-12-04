@@ -75,7 +75,7 @@
   (do-with-server
    (constantly {:status 200 :body "ok"})
    (fn [url requests]
-     (let [url (str (str/replace url "localhost" "127.0.0.1") "/x")]
+     (let [url (str url "/x")]
        (testing "external-only refuses a loopback host"
          (mt/with-temp-env-var-value! [mb-http-request-allowed-networks "external-only"]
            (is (=? {:status-code 400 :error-code "host-not-allowed" :message #"The host 127\.0\.0\.1 is on a network .*"}

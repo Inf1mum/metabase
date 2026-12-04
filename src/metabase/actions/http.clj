@@ -616,7 +616,11 @@
     (try
       (u.throttle/check-per-key upstream-budget api/*current-user-id*)
       (catch ExceptionInfo e
-        (throw (too-many-requests (ex-message e) (u.throttle/retry-after-seconds e)))))))
+        (let [seconds (u.throttle/retry-after-seconds e)]
+          (throw (too-many-requests
+                  (tru "You made more than 60 calls in a minute that reach the services HTTP actions call. Try again in {0} seconds."
+                       seconds)
+                  seconds)))))))
 
 (defn- hold-upstream!
   "Hold the HTTP `action` back for `seconds`, as its upstream asked. Never under the admin test, `opts` being

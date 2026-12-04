@@ -86,7 +86,9 @@ function getLoadedPages(snapshots: HttpActionReadSnapshot[]): LoadedPage[] {
  * Reads an HTTP action that caches page after page: the first page on mount
  * and whenever `params` change, and each next page on `fetchNextPage`, with
  * the parameters `getNextParams` gives. Each page is kept and shared like a
- * `useActionQuery` read of the same parameters.
+ * `useActionQuery` read of the same parameters. While `enabled` is `false`, it
+ * reads nothing, `fetchNextPage` and `refetch` do nothing, and it isn't
+ * loading.
  *
  * The server reuses results too, so a later page can be older than one read
  * before it. An item that moved between pages can then show twice, or not at
@@ -99,7 +101,11 @@ const useActionInfiniteQueryImpl = <
   TDefinition extends CachedHttpActionDefinition,
 >(
   definition: TDefinition,
-  { params, getNextParams }: UseActionInfiniteQueryOptions<TDefinition>,
+  {
+    params,
+    getNextParams,
+    enabled = true,
+  }: UseActionInfiniteQueryOptions<TDefinition>,
 ): UseActionInfiniteQueryResult<TDefinition> => {
   type Params = HttpActionParameters<TDefinition["parameters"]>;
   type Page = HttpActionResult<TDefinition["result"]>;
@@ -165,7 +171,7 @@ const useActionInfiniteQueryImpl = <
     pagesWatch.getSnapshot,
   );
 
-  const isReady = loginStatus?.status === "success";
+  const isReady = enabled && loginStatus?.status === "success";
 
   // One read per page held, by page key, so that each page's entry stays in
   // the store while this reader shows it.
@@ -388,7 +394,7 @@ const useActionInfiniteQueryImpl = <
     pages,
     hasNextPage: nextParams !== null,
     fetchNextPage,
-    isLoading: pages.length === 0 && error === null,
+    isLoading: enabled && pages.length === 0 && error === null,
     isFetching:
       refetching !== null || snapshots.some(({ isFetching }) => isFetching),
     error,
