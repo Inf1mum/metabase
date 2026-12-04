@@ -135,6 +135,14 @@
             :passed
             error-code))))))
 
+(deftest ^:parallel allowed-origin-test
+  (testing "an allowed entry that passes the origin pattern but doesn't parse matches nothing, an unparsable URL included"
+    (is (nil? (send/origin "https://a[b")))
+    (is (false? (send/allowed-origin? (send/origin "https://a[b/x") ["https://a[b"])))
+    (is (false? (send/allowed-origin? (send/origin "https://crm.acme.com/x") ["https://a[b"]))))
+  (testing "a trailing dot is another host"
+    (is (false? (send/allowed-origin? (send/origin "https://crm.acme.com./x") ["https://crm.acme.com"])))))
+
 (deftest secret-origin-binding-test
   (testing "a secret goes only to its origins, compared as parsed origins"
     (doseq [[url allowed-hosts expected]

@@ -32,7 +32,7 @@
   server the URL names, past the origin a secret is bound to."
   #{"host" (u/lower-case-en identity-header-name)})
 
-(defn- origin
+(defn origin
   "The `[scheme host port]` of `url`, lower-cased, with the scheme's default port when it names none; nil unless it is
   an http or https URL with a host. `java.net.URL` reads it, as clj-http does to pick the host it connects to, and it
   reads a host with an underscore (`crm_backend`), which `java.net.URI` doesn't."
@@ -47,8 +47,22 @@
     (catch MalformedURLException _
       nil)))
 
-(defn- origin-string [[scheme host port]]
+(defn origin-string
+  "`scheme://host[:port]` for an [[origin]], without the port when it is the scheme's default."
+  [[scheme host port]]
   (str scheme "://" host (when-not (= port ({"http" 80 "https" 443} scheme)) (str ":" port))))
+
+(defn allowed-origin?
+  "Whether `request-origin`, an [[origin]], is one of `allowed`, origins as typed (`scheme://host[:port]`), each parsed
+  by [[origin]] before comparing. An entry that isn't an origin, as one with a path, or that doesn't parse matches
+  nothing, and neither does a nil `request-origin`."
+  [request-origin allowed]
+  (boolean
+   (and request-origin
+        (some #(and (mr/validate ::http-request.schema/origin %)
+                    (when-let [allowed-origin (origin %)]
+                      (= request-origin allowed-origin)))
+              allowed))))
 
 (defn- failure
   "An error with `message`, every value of `secret-values` masked in it."
@@ -64,7 +78,7 @@
     (let [{:keys [allowed_hosts] :as secret} (get secrets secret-name)]
       (when-not secret
         (throw (failure 400 "not-configured" (tru "{0} is not set." (str "{{secrets." secret-name "}}")) secret-values)))
-      (when-not (some #(and (mr/validate ::http-request.schema/origin %) (= request-origin (origin %))) allowed_hosts)
+      (when-not (allowed-origin? request-origin allowed_hosts)
         (throw (failure 400 "not-configured"
                         (tru "The secret {0} can''t be sent to {1}." secret-name (origin-string request-origin))
                         secret-values))))))
