@@ -3,10 +3,12 @@
    [clojure.string :as str]
    [clojure.test :refer :all]
    [metabase.actions-rest.api :as actions-rest.api]
-   [metabase.actions-rest.test-util :refer [do-with-http-action! json-response request-discount]]
+   [metabase.actions-rest.test-util
+    :refer [app-grant approved do-with-http-action! execute! json-response request-discount thrown]]
    [metabase.actions.core :as actions]
    [metabase.actions.http :as actions.http]
    [metabase.data-apps.core :as data-apps]
+   [metabase.global-system.mutable-component :as mc]
    [metabase.http-request.core :as http-request]
    [metabase.http-request.schema :as http-request.schema]
    [metabase.request.core :as request]
@@ -19,30 +21,6 @@
    (clojure.lang ExceptionInfo)))
 
 (set! *warn-on-reflection* true)
-
-(defn- approved
-  "The upstream's answer to a discount request: created, with a field that isn't declared and echoes the token."
-  [_request]
-  (json-response 201 {:id "req-1" :status "approved" :token "token-123"}))
-
-(def ^:private app-grant
-  "The grant a data app gives."
-  {:http-grant :data-app :data-app {:id 1 :slug "crm" :entity_id "app_entity_id_00000000"}})
-
-(defn- execute!
-  "Run `action` with `params` and `opts` as `user`."
-  [user action params opts]
-  (mt/with-test-user user
-    (actions/execute-action! action params opts)))
-
-(defn- thrown
-  "The ex-data of what `thunk` throws, with its `:message`, or nil when it returns."
-  [thunk]
-  (try
-    (thunk)
-    nil
-    (catch ExceptionInfo e
-      (assoc (ex-data e) :message (ex-message e)))))
 
 (defn- sent-body [requests]
   (json/decode (:body (last @requests))))
@@ -242,7 +220,7 @@
                  (thrown #(execute! :rasta action {"note" ""} app-grant))))
          (is (empty? @requests)))))))
 
-(deftest request-id-test
+(deftest ^:parallel request-id-test
   (let [client (str (random-uuid))]
     (testing "one user and one client UUID give one id, a name-based UUID"
       (is (= (actions.http/request-id 1 client) (actions.http/request-id 1 client)))
@@ -373,23 +351,25 @@
   (do-with-http-action!
    (request-discount) approved
    (fn [action requests]
-     (with-redefs [actions-rest.api/http-action-throttle (throttle/make-throttler :user-id :attempts-threshold 2)]
-       (with-app-grant
-         (let [call! #(mt/user-http-request-full-response :rasta :post % (execute-path action)
-                                                          {:parameters {"deal_id" 5 "discount_pct" 10}})]
-           (call! 200)
-           (call! 200)
-           (let [{:keys [body headers]} (call! 429)]
-             (is (=? {:error-code "too-many-requests" :message string?} body))
-             (is (re-matches #"\d+" (get headers "Retry-After"))))
-           (is (= 2 (count @requests)))
-           (testing "per user: another user isn't throttled"
-             (mt/user-http-request :lucky :post 200 (execute-path action)
-                                   {:parameters {"deal_id" 5 "discount_pct" 10}}))))))))
+     (mc/binding (actions-rest.api/http-action-throttle-handle)
+       (throttle/make-throttler :user-id :attempts-threshold 2)
+       (fn []
+         (with-app-grant
+           (let [call! #(mt/user-http-request-full-response :rasta :post % (execute-path action)
+                                                            {:parameters {"deal_id" 5 "discount_pct" 10}})]
+             (call! 200)
+             (call! 200)
+             (let [{:keys [body headers]} (call! 429)]
+               (is (=? {:error-code "too-many-requests" :message string?} body))
+               (is (re-matches #"\d+" (get headers "Retry-After"))))
+             (is (= 2 (count @requests)))
+             (testing "per user: another user isn't throttled"
+               (mt/user-http-request :lucky :post 200 (execute-path action)
+                                     {:parameters {"deal_id" 5 "discount_pct" 10}})))))))))
 
 (deftest not-configured-test
   (do-with-http-action!
-   (request-discount) approved {:secret? false}
+   (request-discount) approved {:secret-name "other_token"}
    (fn [action requests]
      (testing "an unset secret: a viewer gets a message that names nothing"
        (let [error (thrown #(execute! :rasta action {"deal_id" 5 "discount_pct" 10} app-grant))]
